@@ -1,0 +1,223 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="A lightweight 3D workspace for exploring a wireframe cube and coordinate axes.">
+    <title>Avatar Workspace · 3D View</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #0b1020;
+        color: #e8edf7;
+      }
+
+      * { box-sizing: border-box; }
+
+      body {
+        min-width: 320px;
+        min-height: 100vh;
+        margin: 0;
+        background: radial-gradient(ellipse at 50% 40%, #182341 0%, #0b1020 70%);
+      }
+
+      main {
+        display: grid;
+        grid-template-rows: auto minmax(320px, 1fr) auto;
+        width: min(100% - 2rem, 1100px);
+        min-height: 100vh;
+        margin: 0 auto;
+        padding: 1.5rem 0;
+        gap: 1rem;
+      }
+
+      header, footer {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.25rem, 3vw, 1.8rem);
+      }
+
+      .eyebrow, .hint {
+        color: #aab8d2;
+        font-size: 0.9rem;
+      }
+
+      .viewport {
+        position: relative;
+        min-height: 320px;
+        overflow: hidden;
+        border: 1px solid #293655;
+        border-radius: 1rem;
+        background: linear-gradient(145deg, #101a30, #0b1020);
+        box-shadow: 0 1.5rem 4rem #0005;
+      }
+
+      #workspace {
+        display: block;
+        width: 100%;
+        height: 100%;
+        min-height: 320px;
+      }
+
+      .legend {
+        position: absolute;
+        top: 1rem;
+        left: 1rem;
+        display: grid;
+        gap: 0.4rem;
+        padding: 0.75rem 1rem;
+        border: 1px solid #33415f;
+        border-radius: 0.75rem;
+        background: #0b1020cc;
+        font-size: 0.9rem;
+        pointer-events: none;
+      }
+
+      .axis-x { color: #ff6b6b; }
+      .axis-y { color: #63e6a5; }
+      .axis-z { color: #70a5ff; }
+
+      #status {
+        position: absolute;
+        right: 1rem;
+        bottom: 1rem;
+        left: 1rem;
+        margin: 0;
+        color: #ffd1d1;
+        font-size: 0.9rem;
+      }
+
+      @media (max-width: 600px) {
+        header, footer {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <div>
+          <p class="eyebrow">AVATAR WORKSPACE / SPATIAL BASICS</p>
+          <h1>Three-dimensional coordinate view</h1>
+        </div>
+        <p class="hint">A wireframe cube, vertex markers, and world axes</p>
+      </header>
+
+      <section class="viewport" aria-label="Interactive 3D workspace">
+        <canvas id="workspace" aria-label="Rotating 3D wireframe cube"></canvas>
+        <div class="legend" aria-hidden="true">
+          <span class="axis-x">X axis · red</span>
+          <span class="axis-y">Y axis · green</span>
+          <span class="axis-z">Z axis · blue</span>
+          <span>Bright dots · cube vertices</span>
+        </div>
+        <p id="status" role="status"></p>
+      </section>
+
+      <footer>
+        <span class="hint">The axes stay fixed as the cube rotates.</span>
+        <span class="hint">Three.js is loaded from a CDN.</span>
+      </footer>
+    </main>
+
+    <script type="module">
+      import * as THREE from
+        "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+      const canvas = document.querySelector("#workspace");
+      const status = document.querySelector("#status");
+      const viewport = canvas.parentElement;
+
+      let renderer;
+
+      try {
+        renderer = new THREE.WebGLRenderer({
+          canvas,
+          antialias: true,
+          alpha: true,
+        });
+      } catch (error) {
+        status.textContent =
+          "WebGL could not be initialized in this browser. Try a WebGL-enabled browser.";
+        throw error;
+      }
+
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setClearColor(0x000000, 0);
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      camera.position.set(4, 3, 5);
+      camera.lookAt(0, 0, 0);
+
+      // AxesHelper colors are X = red, Y = green, and Z = blue.
+      scene.add(new THREE.AxesHelper(3.2));
+
+      // Keep the cube and its vertex markers together as they rotate.
+      const cubeGroup = new THREE.Group();
+      scene.add(cubeGroup);
+
+      const cubeGeometry = new THREE.BoxGeometry(2, 2, 2);
+      const cubeMaterial = new THREE.MeshBasicMaterial({
+        color: 0x7dd3fc,
+        wireframe: true,
+      });
+      cubeGroup.add(new THREE.Mesh(cubeGeometry, cubeMaterial));
+
+      const vertexPositions = [];
+      for (const x of [-1, 1]) {
+        for (const y of [-1, 1]) {
+          for (const z of [-1, 1]) {
+            vertexPositions.push(x, y, z);
+          }
+        }
+      }
+
+      const verticesGeometry = new THREE.BufferGeometry();
+      verticesGeometry.setAttribute(
+        "position",
+        new THREE.Float32BufferAttribute(vertexPositions, 3),
+      );
+
+      const verticesMaterial = new THREE.PointsMaterial({
+        color: 0xffd166,
+        size: 0.12,
+        sizeAttenuation: true,
+      });
+      cubeGroup.add(new THREE.Points(verticesGeometry, verticesMaterial));
+
+      function resizeRenderer() {
+        const width = Math.max(1, viewport.clientWidth);
+        const height = Math.max(1, viewport.clientHeight);
+
+        renderer.setSize(width, height, false);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+      }
+
+      const resizeObserver = new ResizeObserver(resizeRenderer);
+      resizeObserver.observe(viewport);
+      resizeRenderer();
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        cubeGroup.rotation.x += 0.004;
+        cubeGroup.rotation.y += 0.006;
+
+        renderer.render(scene, camera);
+      }
+
+      animate();
+    </script>
+  </body>
+</html>
